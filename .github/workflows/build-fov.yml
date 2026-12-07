@@ -1,0 +1,39 @@
+name: build-fov
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "examples/fov/**"
+      - ".github/workflows/build-fov.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The SDK is header-only; installing it lets the mod use find_package(VISE 0.1 CONFIG REQUIRED).
+      - name: Install VISE SDK
+        run: |
+          cmake -S . -B build/sdk
+          cmake --install build/sdk --prefix "${{ github.workspace }}/sdk-install"
+
+      - name: Configure mod
+        run: >
+          cmake -S examples/fov -B build/mod
+          -A x64
+          -DCMAKE_PREFIX_PATH="${{ github.workspace }}/sdk-install"
+
+      - name: Build mod
+        run: cmake --build build/mod --config Release --parallel 4
+
+      - name: List built .asi files
+        shell: pwsh
+        run: Get-ChildItem -Recurse build/mod -Filter *.asi | ForEach-Object FullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fov-asi
+          path: build/mod/**/*.asi
+          if-no-files-found: error
